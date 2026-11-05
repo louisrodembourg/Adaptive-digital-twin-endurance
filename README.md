@@ -11,6 +11,12 @@ It ingests real sessions from a public dataset, turns them into a training
 load and a performance measure, fits physiological models, validates them out
 of sample on 61 athletes, and plans the next week accordingly.
 
+https://github.com/user-attachments/assets/f68fb745-b34e-4ae4-95c7-b2852436f1e1
+
+<sub>45 s demo, drawn from the frozen real-data snapshot in `demo/processed`:
+`python video/export_data.py && python video/make_music.py`, then
+`cd video && npm ci && npm run render`.</sub>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cohort_skill_dark.png">
   <img alt="Out-of-sample skill gain of the load model for each of 61 athletes, with 95 % intervals: load helps for 23, inconclusive for 33, hurts for 5." src="docs/figures/cohort_skill_light.png">

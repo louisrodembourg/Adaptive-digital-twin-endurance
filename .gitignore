@@ -145,3 +145,8 @@ data/cache/
 AGENT*.local.md
 *.agent.md
 .agent/
+
+# Video de demonstration : donnees exportees, dependances Remotion, rendus
+video/node_modules/
+video/public/
+video/out/

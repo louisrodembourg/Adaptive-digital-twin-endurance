@@ -1,0 +1,22 @@
+{
+  "name": "digital-twin-video",
+  "private": true,
+  "description": "45 s demo video of the Adaptive Digital Twin, rendered with Remotion from video/export_data.py",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render Demo out/digital-twin-demo.mp4 --codec h264 --crf 20",
+    "typecheck": "tsc --noEmit",
+    "render:github": "remotion ffmpeg -y -loglevel error -i out/digital-twin-demo.mp4 -vf scale=1280:720 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart out/digital-twin-demo-github.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.540",
+    "@remotion/google-fonts": "4.0.540",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.540"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "typescript": "7.0.2"
+  }
+}
