@@ -40,6 +40,13 @@ from .evaluation.cohort import (
     screen_cache,
     summarise_cohort,
 )
+from .evaluation.controls import (
+    format_controls,
+    run_cohort_controls,
+    run_controls,
+    summarise_cohort_controls,
+    summarise_controls,
+)
 from .evaluation.foundation import SPECS, build_forecast_context, is_available, variant_name
 from .evaluation.plan_rules import (
     evaluate_plan_rules,
@@ -265,6 +272,8 @@ DURATIONS_FILE = "evaluation_durations.parquet"
 FLOORS_FILE = "evaluation_detectability.parquet"
 DURATION_PAIRS_FILE = "evaluation_duration_pairs.parquet"
 COHORT_FILE = "cohort_replication.parquet"
+CONTROLS_FILE = "evaluation_controls.parquet"
+COHORT_CONTROLS_FILE = "cohort_controls.parquet"
 DEFAULT_ENVELOPE_WINDOW_DAYS = 42
 POOLING_FILE = "pooling_summary.parquet"
 POOLING_EFFECTS_FILE = "pooling_effects.parquet"
@@ -628,6 +637,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="confronter les bornes du planificateur aux donnees")
     vp.set_defaults(func=cmd_validate_plan)
 
+    co = sub.add_parser("controles",
+                        help="controles negatifs : le resultat survit-il a un placebo ?")
+    co.add_argument("--tirages", type=int, default=200,
+                    help="placebos par famille")
+    co.add_argument("--cohorte", action="store_true",
+                    help="chez chaque athlete du cache plutot que chez "
+                         "l'athlete de reference ; compter --tirages 40")
+    co.add_argument("--seed", type=int, default=0)
+    co.set_defaults(func=cmd_controles)
+
     fa = sub.add_parser("fetch-athletes",
                         help="telecharger des archives pour elargir la cohorte")
     fa.add_argument("--n", type=int, default=300,
@@ -693,6 +712,43 @@ def cmd_cohort(args, cfg: Config) -> int:
     print(f"\nEcrit : {cfg.paths.processed / COHORT_FILE}")
     return 0
 
+
+
+def cmd_controles(args, cfg: Config) -> int:
+    """
+    Confronte le resultat principal a des placebos.
+
+    Une enveloppe est un maximum glissant : rouler plus souvent la releve sans
+    que la forme bouge. Tant que ce controle n'etait pas fait, rien ne disait
+    quelle part du gain de la charge etait de l'arithmetique.
+    """
+    if args.cohorte:
+        table = run_cohort_controls(screen_cache(cfg.paths.cache / "opendata"),
+                                    n_placebos=args.tirages, seed=args.seed)
+        if table.empty:
+            print("Aucun athlete du cache ne peut porter l'experience. "
+                  "Lancer `cli fetch-athletes`.", file=sys.stderr)
+            return 1
+        print("Controles negatifs sur la cohorte — cible velo\n")
+        print(summarise_cohort_controls(table).to_string(index=False))
+        path = cfg.paths.processed / COHORT_CONTROLS_FILE
+    else:
+        sessions, daily = load_sessions(cfg), load_daily_load(cfg)
+        if sessions.empty or daily.empty:
+            print("Aucune donnee a controler. Lancer `cli ingest`.", file=sys.stderr)
+            return 1
+        lowered = sessions["sport"].astype(str).str.lower()
+        bike = sessions[lowered.str.startswith(BIKE_SPORTS)]
+        table = run_controls(bike, daily, value_column=BIKE_TARGET_COLUMN,
+                             n_placebos=args.tirages, seed=args.seed)
+        print("Controles negatifs — charge velo contre « predire la moyenne »\n")
+        print(format_controls(table, summarise_controls(table)))
+        if table.empty:
+            return 1
+        path = cfg.paths.processed / CONTROLS_FILE
+    table.to_parquet(path, index=False)
+    print(f"\nEcrit : {path}")
+    return 0
 
 
 def _previous_week_trimp(daily: pd.DataFrame) -> float:
