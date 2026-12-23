@@ -19,11 +19,10 @@ Tested on **61 athletes** from a public dataset. Load predicts power for
 not, and the twin says so. One limit up front: repeating the last measured
 value still forecasts better than any model here.
 
-https://github.com/user-attachments/assets/f68fb745-b34e-4ae4-95c7-b2852436f1e1
+<img src="docs/figures/presentation.webp" alt="30-second presentation: real training sessions, the textbook model failing on unseen months, the effect detected for 23 athletes against about 5 by chance, and the planned week" width="960">
 
-<sub>45 s demo, drawn from the frozen real-data snapshot in `demo/processed`:
-`python video/export_data.py && python video/make_music.py`, then
-`cd video && npm ci && npm run render`.</sub>
+<sub>The project in 30 seconds, drawn from the frozen real-data snapshot in `demo/processed`. The earlier 45 s video
+is still rendered from `video/`; it predates the placebo controls and shows a claim since withdrawn.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cohort_skill_dark.png">
