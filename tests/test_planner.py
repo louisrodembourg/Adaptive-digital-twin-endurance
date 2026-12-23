@@ -437,3 +437,19 @@ def test_availability_outranks_the_prescribed_stimulus():
         stimulus=StimulusTarget(min_key_sessions=3),
     )
     assert sum(d.session_type == "REST" for d in plan.days) >= 6
+
+
+def test_a_missing_solver_is_announced_not_hidden(monkeypatch):
+    """
+    Sans OR-Tools, l'heuristique passe sous le plancher de retention. Le plan
+    etait rendu sans un mot, et niait avoir recu un verdict de dose-reponse.
+    """
+    import src.layer_c_planner.optimizer as optimizer
+    from src.layer_c_planner.dose_response import DoseResponse
+
+    monkeypatch.setattr(optimizer, "HAS_ORTOOLS", False)
+    verdict = DoseResponse(verdict="detectee", skill=0.3, ci_low=0.1, ci_high=0.5, folds=38)
+    plan = _plan(daily_load=_daily(), dose_response=verdict)
+    assert any("OR-Tools absent" in note for note in plan.notes)
+    assert plan.dose_response is verdict
+    assert "OR-Tools absent" in plan.xai_report()
