@@ -322,15 +322,23 @@ def optimize_week(
             acwr_upper=acwr_upper,
             dose_response=dose_response,
         )
-    else:
-        return _optimize_greedy(
-            allowed=allowed,
-            forced_type=forced_type,
-            max_trimp_week=max_trimp_week,
-            soft_constraints=soft_constraints,
-            hard_constraints=hard_constraints,
-            week_start=week_start,
-        )
+    plan = _optimize_greedy(
+        allowed=allowed,
+        forced_type=forced_type,
+        max_trimp_week=max_trimp_week,
+        soft_constraints=soft_constraints,
+        hard_constraints=hard_constraints,
+        week_start=week_start,
+    )
+    # L'heuristique ignore le plancher de charge et la borne aigu/chronique.
+    # Sans cette note, l'absence d'OR-Tools rendait un plan sous le plancher
+    # (288 TRIMP au lieu de 360 chez l'athlete de reference) qui se lisait
+    # comme le plan optimal, et taisait un verdict pourtant fourni.
+    plan.objective = objective
+    plan.dose_response = dose_response
+    plan.notes = ["OR-Tools absent : plan heuristique, sans plancher de charge ni borne "
+                  "aigu/chronique (`pip install ortools`)."]
+    return plan
 
 
 def _chronic_daily_load(daily_load: pd.DataFrame | None,
