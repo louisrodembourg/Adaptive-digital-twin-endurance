@@ -238,6 +238,19 @@ def test_the_trend_is_a_competing_covariate_not_a_replacement():
     assert not np.allclose(plain, trend)
 
 
+def test_the_trend_continues_past_the_training_window():
+    """
+    Regression : la tendance etait reduite sur les dates A PREDIRE, donc
+    recentree sur elles. Prolonger une droite rendait alors sa valeur au
+    milieu de l'entrainement, et la variante ne pouvait suivre aucune derive.
+    """
+    daily = _daily()
+    y = 100.0 + 0.5 * np.arange(300)
+    predicted = banister_predictor(daily, 42.0, 12.0, with_trend=True)(
+        pd.Series(daily["date"][:300]), y, pd.Series(daily["date"][300:328]))
+    assert predicted == pytest.approx(100.0 + 0.5 * np.arange(300, 328))
+
+
 # -- enregistrement des variantes -----------------------------------------
 
 def test_sport_variants_appear_only_when_the_channels_exist():

@@ -83,7 +83,13 @@ def banister_predictor(daily_load: pd.DataFrame, tau1: float = 42.0,
     stats = {c: (curves[c].mean(), curves[c].std() or 1.0)
              for pair in pairs for c in pair}
     idx = curves.set_index("date")
+    # Echelle de la tendance fixee UNE FOIS, sur le calendrier entier. La
+    # reduire sur les dates recues par `design` la remettait a zero a chaque
+    # appel : les jours a predire etaient centres sur leur propre moyenne, si
+    # bien que la tendance prolongee valait celle du MILIEU de l'entrainement.
+    # La variante ne pouvait donc pas prevoir une derive, quelle qu'elle soit.
     origin = idx.index.min()
+    trend_scale = float((idx.index - origin).days.to_numpy(dtype=float).std()) or 1.0
 
     def design(dates: pd.Series) -> np.ndarray:
         rows = idx.reindex(pd.to_datetime(pd.Series(dates)).dt.normalize())
@@ -96,7 +102,7 @@ def banister_predictor(daily_load: pd.DataFrame, tau1: float = 42.0,
                 cols.append(-((rows[fat_col] - mean) / std).to_numpy())
         if with_trend:
             days = (rows.index - origin).days.to_numpy(dtype=float)
-            cols.append((days - days.mean()) / (days.std() or 1.0))
+            cols.append(days / trend_scale)
         return np.column_stack(cols)
 
     def predict(dates_tr, y_tr, dates_te):
