@@ -84,6 +84,36 @@ def test_an_unknown_objective_is_refused_rather_than_guessed():
         _plan(objective="maximiser_le_plaisir")
 
 
+@pytest.mark.parametrize("previous", [500.0, 800.0, 1200.0])
+def test_a_well_trained_athlete_is_not_sent_to_bed(previous):
+    """
+    Regression : le gabarit de seances plafonne vers 375 TRIMP. Des que le
+    plancher de retention le depassait, il etait abandonne et le plan rendu
+    etait de sept jours de repos — pour l'athlete le PLUS entraine.
+    """
+    daily = _daily(bike=previous / 10.5, run=previous / 21)      # ~ `previous` par semaine
+    plan = _plan(previous_week_trimp=previous, daily_load=daily)
+    assert plan.total_trimp >= 0.8 * previous - 1.0
+    assert plan.total_trimp <= 1.1 * previous
+    assert any(d.session_type == "REST" for d in plan.days)
+    assert any("allongees" in note for note in plan.notes)
+
+
+def test_a_week_off_does_not_lock_the_athlete_at_rest():
+    """
+    Regression : +10 % d'une semaine a zero vaut zero. Une semaine de coupure
+    donnait un plan de sept jours de repos, puis un autre, indefiniment.
+    """
+    daily = _daily()
+    daily.loc[daily.index[-7:], ["trimp", "trimp_bike", "trimp_run"]] = 0.0
+    chronic_week = 7 * _chronic_daily_load(daily)
+
+    plan = _plan(previous_week_trimp=0.0, daily_load=daily)
+    assert plan.total_sessions > 0
+    # Une reprise reste une reprise : en dessous de la charge habituelle.
+    assert 0 < plan.total_trimp < chronic_week
+
+
 def test_the_retention_floor_prevents_prescribing_detraining():
     """
     Minimiser la charge sans plancher donnerait deux seances cles et cinq
