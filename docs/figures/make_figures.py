@@ -1,9 +1,11 @@
 """
 Figure de tete du README : le gain hors echantillon de chaque athlete.
 
-Lit `cohort_replication.parquet`, produit par `python -m src.cli cohort`, et
-ne recalcule rien : la figure doit montrer exactement les chiffres du
-journal, pas une seconde estimation qui pourrait en diverger.
+Lit `cohort_replication.parquet` (`python -m src.cli cohort`) et
+`cohort_controls.parquet` (`python -m src.cli controles --cohorte`), et ne
+recalcule rien : la figure doit montrer exactement les chiffres du journal,
+pas une seconde estimation qui pourrait en diverger. A defaut de
+`data/processed`, elle lit l'instantane versionne `demo/processed`.
 
 Deux fichiers, clair et sombre, parce que GitHub choisit l'image selon le
 theme du lecteur (`<picture>` dans le README) et qu'un fond blanc fige dans
@@ -27,8 +29,9 @@ from matplotlib.lines import Line2D
 RACINE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RACINE))
 
-from src.cli import COHORT_FILE  # noqa: E402
+from src.cli import COHORT_CONTROLS_FILE, COHORT_FILE  # noqa: E402
 from src.evaluation.cohort import summarise_cohort  # noqa: E402
+from src.evaluation.controls import summarise_cohort_controls  # noqa: E402
 
 SORTIE = Path(__file__).resolve().parent
 
@@ -50,11 +53,16 @@ THEMES = {
 }
 
 
-def charger() -> tuple[pd.DataFrame, pd.Series]:
-    chemin = RACINE / "data" / "processed" / COHORT_FILE
-    if not chemin.exists():
-        sys.exit(f"{chemin} absent : lancer `python -m src.cli cohort` d'abord.")
-    table = pd.read_parquet(chemin)
+def lire(nom: str) -> pd.DataFrame:
+    for dossier in ("data", "demo"):
+        chemin = RACINE / dossier / "processed" / nom
+        if chemin.exists():
+            return pd.read_parquet(chemin)
+    sys.exit(f"{nom} absent : voir les commandes en tete de ce fichier.")
+
+
+def charger() -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+    table = lire(COHORT_FILE)
     table = table[table["reference"] == "moyenne"].sort_values("skill").reset_index(drop=True)
     # Les comptes et le p du titre passent par la fonction qui les publie dans
     # le journal : recopies en dur, ils deviendraient faux le jour ou la
@@ -65,10 +73,16 @@ def charger() -> tuple[pd.DataFrame, pd.Series]:
     table.loc[table["ci_low"] > 0, "groupe"] = "aide"
     table.loc[table["ci_high"] < 0, "groupe"] = "nuit"
     assert (table["groupe"] == "aide").sum() == resume["ic_exclut_zero_pour"]
-    return table, resume
+    # Des deux placebos, celui qui fabrique le plus de faux detectes : un
+    # lecteur doit comparer 23 au pire cas, pas au plus flatteur.
+    controles = summarise_cohort_controls(lire(COHORT_CONTROLS_FILE))
+    pire = controles[controles["compte"] == "detecte"].sort_values("placebo_q95").iloc[-1]
+    assert pire["mesure"] == resume["ic_exclut_zero_pour"]
+    hasard = controles[controles["placebo"] == pire["placebo"]].set_index("compte")["placebo_median"]
+    return table, resume, hasard
 
 
-def tracer(table: pd.DataFrame, resume: pd.Series, theme: str) -> Path:
+def tracer(table: pd.DataFrame, resume: pd.Series, hasard: pd.Series, theme: str) -> Path:
     c = THEMES[theme]
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
     fig, ax = plt.subplots(figsize=(10, 4.6), dpi=200)
@@ -119,9 +133,9 @@ def tracer(table: pd.DataFrame, resume: pd.Series, theme: str) -> Path:
     poignees = [
         Line2D([], [], color=c[g], lw=2, marker="o", markersize=6, markeredgewidth=1.6,
                markerfacecolor=c["fond"] if g == "neutre" else c[g], label=libelle)
-        for g, libelle in (("aide", f"Load helps · {n.get('aide', 0)}"),
+        for g, libelle in (("aide", f"Load helps · {n.get('aide', 0)} (by chance {hasard['detecte']:.0f})"),
                            ("neutre", f"Inconclusive · {n.get('neutre', 0)}"),
-                           ("nuit", f"Load hurts · {n.get('nuit', 0)}"))
+                           ("nuit", f"Load hurts · {n.get('nuit', 0)} (by chance {hasard['contre']:.0f})"))
     ]
     fig.legend(handles=poignees, loc="upper left", bbox_to_anchor=(0.055, 0.875), ncol=3,
                frameon=False, fontsize=9.5, labelcolor=c["texte"], handlelength=1.6,
@@ -131,7 +145,7 @@ def tracer(table: pd.DataFrame, resume: pd.Series, theme: str) -> Path:
              f"{resume['ic_exclut_zero_pour']} of {resume['athletes']} athletes",
              color=c["texte"], fontsize=13, fontweight="bold", ha="left")
     fig.text(0.06, 0.895, "Bike load → bike power, out of sample, 28-day horizon. "
-             f"Sign test across athletes: p = {resume['p_signe']:.3f}.",
+             "By chance: median count when power is shifted in time against load.",
              color=c["texte2"], fontsize=9.5, ha="left")
     fig.subplots_adjust(left=0.08, right=0.98, top=0.78, bottom=0.1)
 
@@ -142,6 +156,6 @@ def tracer(table: pd.DataFrame, resume: pd.Series, theme: str) -> Path:
 
 
 if __name__ == "__main__":
-    donnees, resume = charger()
+    donnees, resume, hasard = charger()
     for nom in THEMES:
-        print(tracer(donnees, resume, nom))
+        print(tracer(donnees, resume, hasard, nom))

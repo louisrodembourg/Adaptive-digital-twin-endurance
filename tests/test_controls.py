@@ -126,6 +126,7 @@ def test_la_cohorte_placebo_se_compte_tirage_par_tirage():
             lo = 0.1 if k < detected else -0.1
             rows += [(kind, i, u, 0.2 if k < detected else -0.2, lo) for kind in PLACEBOS]
     table = pd.DataFrame(rows, columns=["controle", "tirage", "uuid", "skill", "ci_low"])
+    table["ci_high"] = table["ci_low"] + 0.25
     row = summarise_cohort_controls(table).set_index(["placebo", "compte"]).loc[
         ("permutation", "detecte")]
     assert (row["mesure"], row["athletes"], row["placebo_median"]) == (2, 3, 1)
@@ -138,3 +139,21 @@ def test_un_athlete_illisible_n_emporte_pas_la_cohorte():
     broken = AthleteFrames("x", pd.DataFrame(), pd.DataFrame(), "trimp_points")
     assert run_cohort_controls([broken], n_placebos=1).empty
     assert summarise_cohort_controls(pd.DataFrame()).empty
+
+
+def test_l_instantane_controle_bien_la_cohorte_publiee():
+    """Les placebos ne valent que s'ils portent sur les memes 61 resultats."""
+    controls = pd.read_parquet(DEMO / "cohort_controls.parquet")
+    published = pd.read_parquet(DEMO / "cohort_replication.parquet")
+    published = published[published["reference"] == "moyenne"].set_index("uuid").sort_index()
+    measured = controls[controls["controle"] == "mesure"].set_index("uuid").sort_index()
+    assert list(measured.index) == list(published.index)
+    for key in ("skill", "ci_low", "ci_high"):
+        assert measured[key].to_numpy() == pytest.approx(published[key].to_numpy(), abs=1e-9)
+
+    # Ce que le README affirme.
+    summary = summarise_cohort_controls(controls).set_index(["placebo", "compte"])
+    for kind, detected in (("permutation", 3), ("decalage", 5)):
+        assert summary.loc[(kind, "detecte"), "mesure"] == 23
+        assert summary.loc[(kind, "detecte"), "placebo_median"] == detected
+        assert summary.loc[(kind, "contre"), ["mesure", "placebo_median"]].tolist() == [5, 5]

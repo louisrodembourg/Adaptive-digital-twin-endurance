@@ -15,12 +15,13 @@ reads it and ignores this folder. To rebuild the snapshot from scratch:
 ```bash
 python -m src.cli ingest && python -m src.cli calibrate
 python -m src.cli evaluate && python -m src.cli cohort
+python -m src.cli controles --tirages 400 && python -m src.cli controles --cohorte --tirages 40
 python -m src.cli validate-plan && python -m src.cli responders
 python -m src.cli pool            # plus --fenetre 21 and --exclure for the two controls
 cp data/processed/{sessions,daily_load,perf_observations}.parquet \
    data/processed/athlete_calibration.json \
    data/processed/evaluation_*.parquet data/processed/evaluation_provenance.json \
-   data/processed/cohort_replication.parquet data/processed/plan_rules.parquet \
+   data/processed/cohort_replication.parquet data/processed/cohort_controls.parquet data/processed/plan_rules.parquet \
    data/processed/pooling_summary*.parquet data/processed/pooling_effects.parquet \
    data/processed/responders_correlations.parquet demo/processed/
 ```
