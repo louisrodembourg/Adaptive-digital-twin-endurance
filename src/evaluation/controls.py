@@ -247,17 +247,19 @@ def summarise_cohort_controls(table: pd.DataFrame) -> pd.DataFrame:
 
     Le tirage `i` de tous les athletes forme UNE cohorte placebo. Compter
     dessus, comme sur la vraie, donne la distribution nulle du nombre de
-    detectes et du nombre de gains positifs — sans supposer 2,5 % ni 50 %.
+    detectes, du nombre d'intervalles entierement negatifs et du nombre de
+    gains positifs — sans supposer 2,5 % ni 50 %.
     """
     if table.empty:
         return pd.DataFrame()
-    counts = (table.assign(positif=table["skill"] > 0, detecte=table["ci_low"] > 0)
-              .groupby(["controle", "tirage"])[["positif", "detecte"]].sum())
+    counts = (table.assign(positif=table["skill"] > 0, detecte=table["ci_low"] > 0,
+                           contre=table["ci_high"] < 0)
+              .groupby(["controle", "tirage"])[["positif", "detecte", "contre"]].sum())
     real = counts.loc[("mesure", 0)]
     rows = []
     for kind in PLACEBOS:
         null = counts.loc[kind]
-        for column in ("detecte", "positif"):
+        for column in ("detecte", "contre", "positif"):
             rows.append({
                 "placebo": kind,
                 "compte": column,

@@ -32,7 +32,8 @@ reaches:
 |---|---|
 | intervals excluding zero in favour of load | **23 / 61** |
 | inconclusive | 33 / 61 |
-| intervals excluding zero **against** load | 5 / 61 |
+| intervals excluding zero **against** load | 5 / 61, [as many as placebos give](#what-the-placebos-say) |
+| detected when the link is broken on purpose | median 3 and 5 / 61, at most 10 |
 | sign test, load vs. mean | **p = 0.020** |
 | discipline pairing (35 athletes doing both) | +0.481 median, 14 in favour, 0 against, p = 0.0001 |
 | between-athlete dispersion of the effect (hierarchical model, 62 athletes) | **0.205 [+0.131 · +0.278]** |
@@ -554,10 +555,9 @@ with load degrades the forecast relative to predicting the mean.
 | 7b8034de | 648 | 1090 | 17 | −0.362 | −0.089 | −0.250 | [−0.500 · −0.042] |
 | ae4b2ab7 | 1245 | 276 | 47 | −0.126 | −0.056 | −0.066 | [−0.216 · −0.012] |
 
-Heterogeneity is therefore **bidirectional**, not a mere presence or absence
-of effect. A digital twin that assumes a dose-response does not merely add
-nothing for a majority: for a minority, it actively predicts worse than the
-mean.
+I first read this as a **bidirectional** heterogeneity.
+[The placebos](#what-the-placebos-say) withdrew it: five intervals below zero
+is what chance gives on this cohort.
 
 ### Real heterogeneity, or a measurement defect?
 
@@ -580,7 +580,70 @@ sign-up separates the two groups — see
 
 ---
 
+## What the placebos say
+
+The target is a **maximum** over 42 days, and a maximum over more draws is
+larger. An athlete who rides more has a higher envelope by arithmetic alone,
+and a higher load. `plan_rules.py` had met this trap on the planner's bounds;
+the headline result had never been confronted with it. The running-load
+control does not rule it out, since it does not follow the number of rides.
+
+Two placebos destroy the physiology and keep the arithmetic: **permutation**
+redistributes the measured powers among the same rides; **shift** moves their
+sequence in time by a random amount, which keeps its inertia. Everything else
+is the published protocol, unchanged.
+
+**Reference athlete**, 400 draws of each:
+
+| | median gain | 95th percentile | gain > 0 | detected | p of +0.339 |
+|---|---:|---:|---:|---:|---:|
+| permutation | +0.095 | +0.312 | 80.5 % | **18.8 %** | 0.025 |
+| shift | +0.054 | +0.248 | 65.8 % | **10.2 %** | 0.0025 |
+
+The interval promises 2.5 % of false detections and this athlete's calendar
+gives 10 to 19 %. The gain of +0.339 is real, but part of it is arithmetic: a
+permuted athlete already scores +0.095 at the median.
+
+**Cohort**, 40 draws per athlete and per placebo; draw *i* of all athletes
+forms one placebo cohort:
+
+| count over 61 athletes | measured | permutation: median (95th pct, max) | shift: median (95th pct, max) |
+|---|---:|---:|---:|
+| interval above zero | **23** | 3 (5, 6) | 5 (10, 10) |
+| interval below zero | **5** | 5 (8, 9) | 5 (9, 10) |
+| positive gain | **40** | 25.5 (33, 36) | 22 (28, 28) |
+
+No placebo cohort out of 80 reaches 23 detections or 40 positive gains, hence
+p = 1/41 = 0.024 for each kind, the smallest value 40 draws can give.
+
+- **The headline survives.** The false-detection rate is 5.2 % and 8.3 %, not
+  2.5 %, so about 3 to 5 of the 23 are expected by chance. The sign test is
+  conservative: under placebo a gain is positive 42 % and 36 % of the time,
+  not 50 %.
+- **"Load hurts five athletes" does not.** Five is what placebos produce. The
+  [next section](#the-five-athletes-for-whom-load-hurts) found no artefact in
+  these five cases because there was nothing to explain. An individual verdict
+  "against" must not be read as harm.
+
+**A third control, on use rather than causality.** The load variants read the
+load actually done during the 28 days to predict, which nobody knows on the
+day. Replaced by the average of the last 28 days, the gain is +0.328
+[+0.034 · +0.525] on the reference athlete. On the cohort it is computable for
+58 athletes: 40 positive gains, 18 intervals above zero, 2 below, sign test
+p = 0.005.
+
+```bash
+python -m src.cli controles --tirages 400
+python -m src.cli controles --cohorte --tirages 40     # about 20 minutes
+```
+
+---
+
 ## The five athletes for whom load hurts
+
+> **Corrected since.** [Placebos](#what-the-placebos-say) produce five such
+> athletes as well. This section stays as a log of the investigation, not as
+> evidence of harm.
 
 It is the most unexpected result of the replication: for five athletes out of
 sixty-one, the paired interval excludes zero **against** load — the Banister
@@ -936,7 +999,7 @@ model.Maximize(obj)
 Maximising specificity under a volume ceiling amounts to prescribing "train as
 much as the safety valve allows". That is defensible if the athlete's
 dose-response is known. The cohort says it is not known in advance: it is
-detected in 23 athletes out of 61, harmful in 5, and no variable available at
+detected in 23 athletes out of 61, not established in the others, and no variable available at
 sign-up separates them.
 
 Under an unknown dose-response, maximising a proxy is the wrong side of the
@@ -1158,7 +1221,7 @@ analogue, and that is a declared approximation, not the rule itself.
 ## Who responds? The open question, asked out of sample
 
 The load effect exists in 23 athletes out of 61, is undetectable in 33 and
-degrades the forecast in 5. It is the most useful result in the repository and
+below zero in 5, [as chance would have it](#what-the-placebos-say). It is the most useful result in the repository and
 the least actionable: knowing that one athlete in three responds does not say
 **which one**, and a planner needs the latter.
 

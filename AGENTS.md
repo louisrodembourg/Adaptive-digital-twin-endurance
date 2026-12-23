@@ -11,7 +11,7 @@ The measured answer: load predicts performance **once it is matched to the
 discipline being measured** — bike load against bike power beats "predict the
 mean" by +0.339 [+0.055 · +0.524] on the reference athlete, and the effect
 replicates across 61 athletes (sign test p = 0.020). It is heterogeneous:
-detected in 23, inconclusive in 33, harmful in 5, with a between-athlete
+detected in 23 (placebos give 3 to 5), not in the other 38, with a between-athlete
 dispersion established at 0.205 [+0.131 · +0.278]. Persistence remains
 unbeaten, and the repository says how little power that comparison has. The
 planner is built on this result: it measures the verdict for the athlete at
@@ -89,8 +89,15 @@ experiment on the athletes in the cache and returns the DISTRIBUTION of
 results, never their mean — it would mix very unequal histories. On sixty-one
 athletes, the load effect measured in the reference athlete replicates at
 p = 0.020: 23 intervals exclude zero in its favour, 33 do not conclude, and 5
-AGAINST — load degrades the forecast there. Persistence's dominance replicates
-at p < 0.0001.
+AGAINST. Persistence's dominance replicates at p < 0.0001.
+
+**A verdict is compared with placebos, not with its nominal rate.** A rolling
+maximum rises with the number of rides, and so does load. `cli controles`
+keeps that arithmetic and breaks the physiology: the interval then "detects"
+5 to 8 % of athletes instead of 2.5 %. Twenty-three detections survive (median
+under placebo 3 to 5, maximum 10); the five athletes AGAINST do not (placebo
+median 5), and "load is harmful for 5" is withdrawn. No individual verdict
+against load is ever presented as harm.
 
 **A conclusion can be right and underpowered.** At thirteen athletes this
 repository concluded that the effect did not generalise (sign test at 1.000);
@@ -148,7 +155,7 @@ paid on the predictors actually tested.
 **A plan says what it does not optimise.** The planner looks for the MINIMUM
 load that delivers the requested stimulus, not the maximum the constraints
 tolerate: under an unknown dose-response — it exists in 23 athletes out of 61,
-and is harmful in 5 — the cost of unnecessary load is real where its benefit
+and is not established in the others — the cost of unnecessary load is real where its benefit
 is not. `dose_response.py` measures the verdict for the athlete at hand and
 distinguishes "not detected" from "undeterminable", because presenting an
 absence of measurement as an absence of effect is the mistake this repository
@@ -173,7 +180,8 @@ ACWR is most often a return after a break, whose reference window is depressed.
 A rule that holds on only one of the four rows does not hold.
 
 **An isolated case is judged against a base rate.** Five athletes out of
-sixty-one see load degrade their forecast. No artefact was established there:
+sixty-one see load degrade their forecast, which is what placebos give. Before
+that was measured, no artefact had been established there:
 data gaps, level breaks and scale breaks were compared with the DISTRIBUTION of
 the same statistic among the 23 detected, and four of the five stay within the
 range. Without a comparison group, any value looks suspicious. The most natural
@@ -242,6 +250,7 @@ python -m src.cli calibrate     # write estimates to params.yaml
 python -m src.cli evaluate      # five protocols, floors, provenance
 python -m src.cli cohort        # replication on the athlete cache
 python -m src.cli fetch-athletes --critere velo|course   # grow the cache
+python -m src.cli controles     # placebos on the headline (--cohorte for all athletes)
 python -m src.cli plan          # proposed week, and what it does not promise
 python -m src.cli validate-plan # what the plan's bounds are worth against data
 python -m src.cli responders    # who responds, tested out of sample

@@ -4,12 +4,20 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**A digital twin for endurance training that learns how each athlete responds
-to training load — and says when it can't tell.**
+**Will training more make *this* athlete better? The twin reads their past
+sessions, tests the question on months it has not seen, and plans the lightest
+week that does the job.**
 
-It ingests real sessions from a public dataset, turns them into a training
-load and a performance measure, fits physiological models, validates them out
-of sample on 61 athletes, and plans the next week accordingly.
+| the athlete gives | the twin answers |
+|---|---|
+| 917 past sessions | **Does load predict your power?** Yes for this athlete: better than their average by +0.339 [+0.055 · +0.524] |
+| last week, 446 load points | **What should I do next week?** 360 points, two key sessions, one rest day, inside safety bounds |
+| too little history | **"I can't tell yet"**, and how many days are missing |
+
+Tested on **61 athletes** from a public dataset. Load predicts power for
+**23** of them, where chance alone would flag about 5. For the others it does
+not, and the twin says so. One limit up front: repeating the last measured
+value still forecasts better than any model here.
 
 https://github.com/user-attachments/assets/f68fb745-b34e-4ae4-95c7-b2852436f1e1
 
@@ -19,10 +27,11 @@ https://github.com/user-attachments/assets/f68fb745-b34e-4ae4-95c7-b2852436f1e1
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cohort_skill_dark.png">
-  <img alt="Out-of-sample skill gain of the load model for each of 61 athletes, with 95 % intervals: load helps for 23, inconclusive for 33, hurts for 5." src="docs/figures/cohort_skill_light.png">
+  <img alt="Out-of-sample skill gain of the load model for each of 61 athletes, with 95 % intervals: load helps for 23, inconclusive for 33, below zero for 5. Placebos give 5 and 5." src="docs/figures/cohort_skill_light.png">
 </picture>
 
-<sub>Reproduce with `python -m src.cli cohort` then `python docs/figures/make_figures.py`.</sub>
+<sub>Reproduce with `python docs/figures/make_figures.py`, from `python -m src.cli cohort` and
+`python -m src.cli controles --cohorte --tirages 40`.</sub>
 
 ---
 
@@ -32,9 +41,10 @@ https://github.com/user-attachments/assets/f68fb745-b34e-4ae4-95c7-b2852436f1e1
 |---|---|---|
 | **Load predicts performance** when matched to its discipline | bike load beats "predict the mean" by **+0.339** | 95 % CI [+0.055 · +0.524], 38 time-ordered folds |
 | **It replicates** across athletes | **23 / 61** athletes with an interval excluding zero | sign test **p = 0.020** |
+| **It survives placebos** | break the link between load and power, keep everything else: **5 / 61** athletes detected, never more than 10 | 80 placebo cohorts, p ≤ 0.024 for each kind |
 | **Matching the discipline is what matters** | bike load beats running load on bike power by **+0.481** (median) | 14 / 35 in favour, **0 against**, p = 0.0001 |
 | **The response is individual** | between-athlete dispersion **0.205** | 94 % HDI [+0.131 · +0.278], hierarchical model, 62 athletes |
-| **A safety rule is validated on real data** | keeping ACWR ≥ 0.8 is followed by better efforts | 6,768 weeks, 66 athletes, p = 0.0145 |
+| **A safety rule is validated on real data** | keeping ACWR ≥ 0.8 is followed by better efforts | 6,768 weeks; 37 of the 55 athletes who can be judged, p = 0.0145 |
 
 Every number above is reproduced by a command on public data — see
 [Quick start](#quick-start).
@@ -72,9 +82,17 @@ fit and the worst out-of-sample score — it memorised. Persistence won.
 **5. Fix and replicate.** Bike load against bike power: the load model beats
 the mean, running load serves as a negative control and fails (as it should),
 and the effect replicates on 61 athletes. It is also **heterogeneous**: detected
-in 23, inconclusive in 33, harmful in 5 — measured, not assumed.
+in 23, not in the other 38.
 
-**6. Turn the result into a product decision.** Because the dose-response is
+**6. Try to break it.** The target is a rolling maximum, so riding more often
+raises it even if form never moves, and load rises too. Redistributing or
+shifting the real powers keeps that arithmetic and destroys the physiology.
+Result: the 95 % interval is too generous (5 to 8 % false detections instead
+of 2.5 %), yet 23 detections stay far above the placebos' 3 to 5. The 5
+athletes for whom load seemed *harmful* do not survive: placebos produce 5 as
+well, so that claim is withdrawn.
+
+**7. Turn the result into a product decision.** Because the dose-response is
 individual, the planner does not maximise load. It searches for the
 **minimum load** that delivers the requested stimulus, under safety bounds, and
 reports the verdict measured *for the athlete in front of it*:
@@ -121,6 +139,7 @@ python -m src.cli ingest          # sessions → load, performance, provenance
 python -m src.cli calibrate       # max/resting HR estimated, never assumed
 python -m src.cli evaluate        # 5 validation protocols + detectability floors
 python -m src.cli cohort          # replication on 61 athletes
+python -m src.cli controles       # placebos: does the headline survive? (--cohorte: ~20 min)
 python -m src.cli plan            # next week, and what it does not promise
 python -m src.cli validate-plan   # the planner's safety bounds against real data
 python -m src.cli responders      # who responds, tested out of sample
@@ -175,7 +194,7 @@ next step is data, and each gap is known and quantified:
 | **Declared maximal efforts** (tests, races) | a performance target that measures capacity, not the ride |
 | **HRV, sleep, perceived exertion** | a measured fatigue state; the HRV safety rule is wired but has no input |
 | **Running data across several athletes** | a cohort result for the second discipline, today based on one athlete |
-| **Planned (not realised) future load** | an honest score for the planner in real use |
+| **Planned (not realised) future load** | an honest score for the planner in real use. Replacing it by the recent average costs little on the reference athlete (+0.328 instead of +0.339) and leaves 18 detections out of 58 |
 
 What is already settled: nothing known about an athlete **on day one** predicts
 whether they will respond (well-powered null, floor 0.05 σ) — which is why the
@@ -198,6 +217,8 @@ system measures the response per athlete rather than guessing it.
 - **A clean p-value can be an artefact.** A naive protocol said a safety rule
   cost 0.333 σ at p < 0.0001. Three confounders later, the effect was −0.042,
   p = 0.18.
+- **Attack your own headline.** The placebos confirmed one published claim and
+  removed another: "load hurts 5 athletes" is what chance gives.
 
 ---
 

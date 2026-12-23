@@ -249,13 +249,17 @@ These rules are enforced by code and tests, not just documented. Details in
   excludes zero, and in which direction the others err. This is what showed
   the reference athlete's effect replicates (23 of 61, p = 0.020) — and that
   it is not typical.
+- **The headline is confronted with placebos.** `cli controles` redistributes
+  or shifts the measured powers, keeps dates, ride counts and load, and replays
+  the published protocol. Twenty-three detections against a median of 3 to 5
+  under placebo; five "harmful" athletes against 5.
 - **A plan says what it does not optimise.** The planner looks for the minimum
   load that delivers the stimulus, never the maximum tolerated: under an
   unknown dose-response, the cost of unnecessary load is real where its benefit
   is not. And `WeeklyPlan.notes` publishes what the solver had to drop — a
   degraded plan that does not announce itself reads as an optimal plan.
 - **A safety bound is measured too.** `cli validate-plan` confronts the
-  planner's bounds with 6,768 real weeks from 66 athletes. The retention floor
+  planner's bounds with 6,768 real weeks from 66 athletes (55 in the strictest regime). The retention floor
   comes out **supported**, the ACWR ceiling and the consecutive-days ceiling
   **undeterminable** within 0.20 σ. Every bound is judged on two statistics —
   best effort and **median** effort, insensitive to the number of draws — and
