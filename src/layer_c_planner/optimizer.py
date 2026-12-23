@@ -36,6 +36,7 @@ from __future__ import annotations
 import warnings
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from math import ceil
 from pathlib import Path
 
 import pandas as pd
@@ -158,7 +159,7 @@ class WeeklyPlan:
         if self.soft_constraints_applied:
             lines.append(f"\nContexte LLM appliqué : {self.soft_constraints_applied}")
         if self.notes:
-            lines.append("\nCe que le plan n'a pas pu appliquer :")
+            lines.append("\nCe que le plan a adapté, ou n'a pas pu appliquer :")
             lines += [f"  — {note}" for note in self.notes]
         return "\n".join(lines)
 
@@ -275,6 +276,15 @@ def optimize_week(
     retention = planner.get('min_weekly_retention_pct', 80) / 100
     acwr_upper = planner.get('acwr_upper_bound', 1.5)
 
+    chronic = _chronic_daily_load(daily_load)
+    # Une progression en pourcentage n'a pas de sens a partir de zero : apres
+    # une semaine de coupure, +10 % de rien prescrivait sept jours de repos, et
+    # la semaine suivante aussi, sans issue. On reprend alors a la part de la
+    # charge chronique que le plancher de retention garantit d'ordinaire ; elle
+    # s'eteint d'elle-meme si la coupure dure.
+    if chronic and previous_week_trimp <= 0:
+        previous_week_trimp = retention * 7 * chronic
+
     if stimulus.min_total_trimp is None:
         # Plancher pour ne pas prescrire le desentrainement : minimiser la
         # charge sans borne basse donnerait deux seances cles et cinq jours de
@@ -296,7 +306,6 @@ def optimize_week(
     # Forcer une séance si contrainte dure l'impose
     forced_type = get_forced_session(hard_constraints)
 
-    chronic = _chronic_daily_load(daily_load)
     if HAS_ORTOOLS:
         return _optimize_ortools(
             allowed=allowed,
@@ -424,8 +433,15 @@ def _optimize_ortools(
     # aucun objectif ne rend un creneau disponible. Le plancher de retention et
     # le stimulus specifique sont, eux, des preferences, et cedent dans cet
     # ordre : mieux vaut une semaine legere qu'une semaine impossible.
-    def build(with_key_sessions: bool, with_floor: bool = True):
-        """Monte le modele ; les deux drapeaux relachent les preferences."""
+    def build(with_key_sessions: bool, with_floor: bool = True,
+              capacity: bool = False):
+        """
+        Monte le modele ; les deux premiers drapeaux relachent les preferences.
+
+        `capacity` pose une autre question : quelle charge la semaine type
+        peut-elle porter au plus, regles d'entrainement seules ? Ni plafonds,
+        ni agenda de l'athlete, ni plancher.
+        """
         model = cp_model.CpModel()
 
         # Pour chaque jour j et type t -> un booleen x[j][t].
@@ -472,19 +488,20 @@ def _optimize_ortools(
                     for t2 in high:
                         model.Add(x[j][t1] + x[j + 1][t2] <= 1)
 
-        if soft_constraints.max_sessions_this_week is not None and "REST" in type_index:
+        if not capacity and soft_constraints.max_sessions_this_week is not None and "REST" in type_index:
             non_rest = sum(x[j][t] for j in range(7) for t in range(n_types)
                            if session_list[t] != "REST")
             model.Add(non_rest <= soft_constraints.max_sessions_this_week)
 
-        model.Add(total_trimp_expr <= int(max_trimp_week * SCALE))
+        if not capacity:
+            model.Add(total_trimp_expr <= int(max_trimp_week * SCALE))
 
         # Borne aigu/chronique : la charge de la semaine a venir, ramenee au
         # jour, ne doit pas depasser `acwr_upper` fois la charge chronique.
         # `acute_chronic_ratio` existait dans load_model.py et sa docstring la
         # presentait comme « la seule regle de securite reellement
         # declenchable » — elle n'etait branchee sur rien.
-        if chronic_daily_load:
+        if chronic_daily_load and not capacity:
             model.Add(total_trimp_expr
                       <= int(7 * acwr_upper * chronic_daily_load * SCALE))
 
@@ -507,13 +524,13 @@ def _optimize_ortools(
         # declaree se retrouvait planifiee. Ce sont des contraintes, et elles
         # passent avant le stimulus prescrit : c'est l'athlete qui sait son
         # emploi du temps.
-        if soft_constraints.avoid_days and "REST" in type_index:
+        if not capacity and soft_constraints.avoid_days and "REST" in type_index:
             ri = type_index["REST"]
             for d in soft_constraints.avoid_days:
                 if 0 <= d < 7:
                     model.Add(x[d][ri] == 1)
 
-        if with_floor and floor > 0:
+        if with_floor and floor > 0 and not capacity:
             model.Add(total_trimp_expr >= int(floor * SCALE))
 
         if with_key_sessions:
@@ -524,7 +541,9 @@ def _optimize_ortools(
                 model.Add(sum(x[j][t] for j in range(7) for t in key)
                           >= stimulus.min_key_sessions)
 
-        if objective == "min_load":
+        if capacity:
+            model.Maximize(total_trimp_expr)
+        elif objective == "min_load":
             # La charge la plus faible qui delivre le stimulus, et non la plus
             # forte que les contraintes tolerent.
             model.Minimize(total_trimp_expr)
@@ -536,6 +555,29 @@ def _optimize_ortools(
     # ── Resolution, avec puis sans le stimulus ────────────────
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 5.0
+
+    # Les seances du gabarit ont une charge fixe, et la semaine la plus dense
+    # que les regles autorisent en totalise moins de 400. Au-dela, le plancher
+    # devenait infaisable, il etait abandonne, et l'objectif de charge minimale
+    # rendait sept jours de repos : le plan d'un athlete entraine etait de ne
+    # rien faire. On allonge donc les seances, jamais leur nombre. La capacite
+    # ignore l'agenda expres : deux jours disponibles ne justifient pas deux
+    # seances demesurees.
+    session_scale = 1.0
+    if floor > 0:
+        model, _ = build(with_key_sessions=False, capacity=True)
+        if solver.Solve(model) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            capacity_trimp = solver.ObjectiveValue() / SCALE
+            if 0 < capacity_trimp < floor:
+                session_scale = floor / capacity_trimp
+                # Arrondi au superieur : au centieme pres, le plancher tient.
+                trimp_vals = [ceil(v * session_scale) for v in trimp_vals]
+                notes.append(
+                    f"Seances allongees de {session_scale - 1:.0%} par rapport au "
+                    f"gabarit : {floor:.0f} TRIMP depassent les {capacity_trimp:.0f} "
+                    "qu'il permet en une semaine."
+                )
+
     model, x = build(with_key_sessions=True)
     status = solver.Solve(model)
 
@@ -593,7 +635,7 @@ def _optimize_ortools(
                 chosen_type = session_list[t]
                 break
 
-        trimp_est = SESSION_TRIMP_BASE.get(chosen_type, 0)
+        trimp_est = round(SESSION_TRIMP_BASE.get(chosen_type, 0) * session_scale, 1)
         spec = SESSION_TYPES.get(chosen_type, {}).get('specificity', 0)
         total_trimp += trimp_est
         total_spec += spec
@@ -729,6 +771,8 @@ def _build_rationale(
             reasons.append(f"Haute spécificité 1h18 (score={spec:.1f})")
         elif session_type == "REST":
             reasons.append("Récupération planifiée")
+        elif session_type == "STRENGTH":
+            reasons.append("Renforcement, sans charge aérobie")
         else:
             reasons.append("Volume aérobie de base")
 
