@@ -351,7 +351,7 @@ intact and the six rows published above reproduce to the digit.
 | predict the mean | +0.090 | 0.000 |
 | banister t42/12 (total load) | −0.017 | +0.100 |
 | banister per sport t42/12 | −0.155 | +0.305 |
-| banister + trend t42/12 | −0.268 | +0.398 |
+| banister + trend t42/12 | −1.383 | +0.398 |
 
 Restricting load to running moves the model from −0.017 to +0.124, ahead of
 "predict the mean". But the interval refuses to conclude:
@@ -366,7 +366,8 @@ Two variants fail outright, and it is instructive. **One pair of coefficients
 per discipline** gets the best in-sample R² of the table (+0.305) and one of
 the worst out of sample (−0.155): seven parameters on 85 autocorrelated
 points, hand-made overfitting. **A time trend** put in competition does not
-absorb load, it adds variance (−0.268) — the athlete moves from cycling to
+absorb load, it adds variance (−1.383, published as −0.268 before a bug was
+fixed: the trend restarted from mid-training in each forecast). The athlete moves from cycling to
 running in 2018 and the whole window is a sport transition, but this
 confounder is not captured by a linear term. It remains open.
 
