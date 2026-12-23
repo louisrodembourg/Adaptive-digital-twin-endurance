@@ -33,6 +33,7 @@ from src.layer_b_twin.load_model import compute_load_curves  # noqa: E402
 HALFLIFE = EwmaBaseline().halflife
 Z90 = 1.6448536269514722
 BURN = 10                       # rides left out of the likelihood (diffuse start)
+MIN_TRAIN_RIDES = 30            # amendment, see PROTOCOL.md
 PAIRS = [("twin", "static"), ("twin", "static+last"), ("twin", "static+ewma"),
          ("twin+load", "twin"), ("static+load", "static"),
          ("twin", "last"), ("twin", "ewma"), ("twin", "mean")]
@@ -89,6 +90,7 @@ def evaluate(rides: pd.DataFrame, daily: pd.DataFrame, min_folds: int = 8) -> di
     rides = rides.sort_values("time").reset_index(drop=True)
     date = pd.to_datetime(rides["time"]).dt.normalize()
     folds = list(horizon_splits(date, horizon_days=28, min_train_days=180, step_days=28))
+    folds = [f for f in folds if f[0].stop >= MIN_TRAIN_RIDES]
     if len(folds) < min_folds:
         return None
     y = 100.0 * np.log(rides["np_w"].to_numpy(float))
