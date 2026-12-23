@@ -72,3 +72,10 @@ gain and a two-sided sign test below 0.025. A negative outcome is published too.
 
 Scores here are on a different target from the published ones. They are never
 compared with +0.339 or with the envelope's R².
+
+## Amendment, after a crash and before any cohort score
+
+The first cohort run stopped on its second athlete, whose first fold had ten
+earlier rides or fewer: nothing to fit. No score had been printed or saved.
+Folds with fewer than 30 earlier rides are now skipped, for every variant
+alike. Nothing changes for the reference athlete (70 rides before the first fold).
