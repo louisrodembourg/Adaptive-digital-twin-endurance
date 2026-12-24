@@ -1,7 +1,7 @@
 # Measured results
 
 The full log of measurements. Every number is reproduced by a command
-(`python -m src.cli evaluate`, `cohort`, `pool`, `validate-plan`,
+(`python -m src.cli evaluate`, `cohort`, `form`, `pool`, `validate-plan`,
 `responders`) on a public dataset — which is what makes them verifiable rather
 than declarative.
 
@@ -622,7 +622,7 @@ p = 1/41 = 0.024 for each kind, the smallest value 40 draws can give.
   conservative: under placebo a gain is positive 42 % and 36 % of the time,
   not 50 %.
 - **"Load hurts five athletes" does not.** Five is what placebos produce. The
-  [next section](#the-five-athletes-for-whom-load-hurts) found no artefact in
+  [later section](#the-five-athletes-for-whom-load-hurts) found no artefact in
   these five cases because there was nothing to explain. An individual verdict
   "against" must not be read as harm.
 
@@ -639,6 +639,70 @@ python -m src.cli controles --cohorte --tirages 40     # about 20 minutes
 ```
 
 ---
+
+## Form read from every ride
+
+The published target is a 42-day maximum: it hardly moves, only when the athlete
+goes hard, and riding more often raises it. This section changes the question to
+the one a coach asks: *"231 W at 148 bpm yesterday: normal, progress, or a
+warning?"* The model is a level that drifts, plus heart rate and log-duration,
+on 100 · ln(normalised power), so an error of 1 reads as about 1 % of power. The
+heart rate of the ride being judged is **known**: this is a judgement of a ride,
+not a forecast of performance. Scores here are never compared with +0.339 nor
+with the envelope's R²: the target differs.
+
+Protocol, adoption rules and expected placebo behaviour were
+[frozen before the scores](form_protocol.md). One pass, nothing retuned.
+
+**Online, 61 athletes** (the filter judges the next ride, then learns from it):
+
+| the moving form, against | median gain | athletes with a gain | interval above / below zero | same count, rides shuffled (max of 20) |
+|---|---:|---:|---:|---:|
+| **a form that never moves** | **+0.145** | **55 / 61** | **30 / 0** | **8** (interval above zero: 1) |
+| the last ride's gap (persistence, same information) | +0.390 | 61 / 61 | 59 / 0 | **61**: arithmetic, see below |
+| a moving average of past gaps | +0.006 | 33 / 61 | 9 / 2 | 61 |
+
+Frozen for 28 days instead of updated, the gain over a fixed form is +0.073,
+46 / 61, sign p = 0.0001.
+
+- **Form moves, and the twin follows it.** The rule asked both counts to exceed
+  every placebo cohort: 55 against 8, and 30 against 1.
+- **"Beats the last ride for 61 athletes out of 61" is withdrawn.** Shuffled
+  rides give 61 out of 61 as well, with a larger median gain (+0.483): copying
+  one ride copies its noise, and that loses even if form never moves. The
+  protocol predicted it before the run.
+- **The Kalman filter is not what wins.** A moving average of past gaps does as
+  well (sign p = 0.61). Shuffled, it loses: it has a fixed memory, where the
+  filter learns that there is nothing to follow. The filter also gives the
+  interval and the variance of a change, which the average does not.
+- **Load adds nothing once form is followed** (+0.002, 32 / 61, p = 0.80). It
+  helps only a model whose form cannot move (+0.045, 46 / 61, p = 0.0001).
+- **One ride says little.** The 90 % interval, rescaled on past errors, contains
+  89.9 % of rides for the median athlete, with a half-width of 16.5 % of power.
+  The plain Gaussian interval shown by `cli form` contains 91.3 %, ±18.3 %.
+
+**Alerts.** Every 28 days, the model compares the level with 28 days earlier and
+announces a change when it gives it at least 95 %. The next 28 days of rides,
+unseen, confirm it or not. 1,193 decisions, 61 athletes:
+
+| announced | alerts | confirmed | 95 % CI (athletes resampled) | base rate | rule |
+|---|---:|---:|---|---:|---|
+| **rise** | 33 | **87.9 %** (29) | [75.0 · 97.3] | 57.0 % | met: shipped |
+| drop | 20 | 85.0 % (17) | [68.4 · 100] | 43.0 % | **not met**: 30 alerts were required |
+
+On 23,860 decisions with shuffled rides there are 13 alerts in all. Alerts are
+rare, one decision in 23, and the drops look as good as the rises: what is
+missing is their number. Until then `cli form` displays a drop without calling it an
+alert.
+
+What this does not exclude: heat, cardiac drift, a new power meter or an
+indoor/outdoor switch can pass for form. The summaries hold neither temperature
+nor sensor.
+
+```bash
+python -m src.cli form                 # reference athlete, one second
+python -m src.cli form --cohorte       # cohort, 20 placebo cohorts, about 10 minutes
+```
 
 ## The five athletes for whom load hurts
 
