@@ -1,7 +1,9 @@
-# Proposal: a twin that reads every ride — protocol, frozen before any score
+# A twin that reads every ride: protocol, frozen before the scores
 
-Status: **proposal, not adopted**. This file is committed before the prototype
-has produced a single score; results go to `proposal/RESULTS.md`.
+Part 1 was committed before the prototype had produced a single score, part 2
+before its placebos and alerts were run (see the git history of this file).
+Results, whichever way they went: [results.md](results.md), section "Form read
+from every ride".
 
 ## The barrier
 
@@ -79,3 +81,42 @@ The first cohort run stopped on its second athlete, whose first fold had ten
 earlier rides or fewer: nothing to fit. No score had been printed or saved.
 Folds with fewer than 30 earlier rides are now skipped, for every variant
 alike. Nothing changes for the reference athlete (70 rides before the first fold).
+
+# Part 2: what part 1 left open, frozen before running it
+
+Part 1 was scored and its adoption rule was met. Two gaps remain before the
+result can carry the project.
+
+## Placebo
+
+Could these gains appear when form never moves? Shuffle whole rides (power,
+heart rate and duration together) between the dates of the same athlete. The
+relation between heart rate and power is kept, the order of time is destroyed.
+Same models, same folds, parameters refitted. 20 cohorts of placebos.
+
+Expected before running: `static+last` copies the noise of one ride, so it
+should lose to `twin` by about 0.5 **even in a placebo**. If so, "beats the last
+value on 61 athletes out of 61" is arithmetic and is withdrawn as evidence. The
+comparison that carries the claim is then `twin` against `static`.
+
+**Rule.** The claim "form moves, and the twin follows it" stands if the measured
+count of athletes with a positive gain over `static`, and the count with an
+interval above zero, both exceed every one of the 20 placebo cohorts.
+
+## Alert
+
+One ride says little. The filter can state a change of LEVEL: the level today
+minus the level 28 days ago, with the variance of that difference (the past
+level is carried in the state, so the covariance is exact within the model).
+
+- **Decision days:** the origin of each 28-day fold, so decisions do not overlap.
+- **Alert:** the model gives at least 95 % to a drop (or to a rise).
+- **Confirmed:** over the next 28 days, the mean power for heart rate and
+  duration is on the announced side of the level of 28 days ago. The alert is
+  judged only on rides it has not seen. At least 3 rides in each window.
+- **Base rate:** the same event over ALL judged decision days, alert or not.
+
+**Rule.** Alerts ship if, over the cohort, there are at least 30 of a kind and
+the lower bound of the confirmation rate (95 %, bootstrap over athletes) exceeds
+the base rate. Otherwise the level is shown without an alert. Drop and rise are
+judged separately. One pass, no tuning of the 95 %, the 28 days or the 3 rides.
