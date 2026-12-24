@@ -1,7 +1,7 @@
 # Proposal results, scored once
 
-Protocol: [PROTOCOL.md](PROTOCOL.md), committed (`0ff85cb`) before the code
-(`1f6523a`) and before any score. One amendment before any cohort score.
+Protocol: [PROTOCOL.md](PROTOCOL.md), committed (`2455c30`) before the code
+(`7c146ee`) and before any score. One amendment before any cohort score.
 Nothing was retuned afterwards. All variants and both horizons are below.
 
 ## Decision
