@@ -117,6 +117,9 @@ form:
   lookback_days: 28               # « par rapport a il y a quatre semaines »
   min_rides_per_window: 3
   alert_probability: 0.95
+  # Sens dont l'alerte a passe la regle du protocole sur la cohorte. « baisse »
+  # n'y est pas : 17 confirmees sur 20, mais 30 cas etaient exiges d'avance.
+  validated_alerts: [hausse]
 
 # --- Layer C : planificateur ----------------------------------
 planner:

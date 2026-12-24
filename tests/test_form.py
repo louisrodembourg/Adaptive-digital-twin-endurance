@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.cli import form_trend
 from src.evaluation import form as evaluation
 from src.layer_b_twin.form import (
     design,
@@ -130,3 +131,12 @@ def test_resume_des_alertes():
     assert out.loc["baisse", "confirmees"] == pytest.approx(0.5)
     assert out.loc["baisse", "taux_base"] == pytest.approx(0.5)
     assert out.loc["hausse", "confirmees"] == pytest.approx(1.0)
+
+
+def test_seul_un_sens_valide_sur_la_cohorte_devient_une_alerte():
+    rise = read_form(make_rides(260, drift=0.15, step=(248, 15.0))[0])
+    fall = read_form(make_rides(260, drift=0.15, step=(248, -15.0))[0])
+    steady = read_form(make_rides(260, drift=0.0)[0])
+    assert "Hausse etablie" in form_trend(rise)
+    assert "sans alerte" in form_trend(fall)
+    assert "trop peu pour conclure" in form_trend(steady)

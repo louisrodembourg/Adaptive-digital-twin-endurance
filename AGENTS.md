@@ -12,8 +12,10 @@ discipline being measured** — bike load against bike power beats "predict the
 mean" by +0.339 [+0.055 · +0.524] on the reference athlete, and the effect
 replicates across 61 athletes (sign test p = 0.020). It is heterogeneous:
 detected in 23 (placebos give 3 to 5), not in the other 38, with a between-athlete
-dispersion established at 0.205 [+0.131 · +0.278]. Persistence remains
-unbeaten, and the repository says how little power that comparison has. The
+dispersion established at 0.205 [+0.131 · +0.278]. Read ride by
+ride, at a given heart rate and duration, form can be followed: 55 athletes out
+of 61, against 8 at most with shuffled rides. On the 42-day envelope, persistence
+remains unbeaten, and the repository says how little power that comparison has. The
 planner is built on this result: it measures the verdict for the athlete at
 hand and never promises more than that verdict allows.
 
@@ -98,6 +100,16 @@ keeps that arithmetic and breaks the physiology: the interval then "detects"
 under placebo 3 to 5, maximum 10); the five athletes AGAINST do not (placebo
 median 5), and "load is harmful for 5" is withdrawn. No individual verdict
 against load is ever presented as harm.
+
+**A reference that copies noise is not a baseline to boast about.** The form
+read from every ride beats "the last ride" for 61 athletes out of 61; with
+shuffled rides it still does, because copying one ride copies its noise. What
+carries the claim is the comparison with a form that never moves: 55 out of 61,
+against 8 at most over 20 placebo cohorts. The protocol
+(`docs/form_protocol.md`) was committed before the scores, its bounds live in
+`params.yaml`, and changing one means replaying `cli form --cohorte`. An alert
+exists only in a direction listed in `validated_alerts`: drops had 20 cases
+where 30 were required, so they are displayed and not announced.
 
 **A conclusion can be right and underpowered.** At thirteen athletes this
 repository concluded that the effect did not generalise (sign test at 1.000);
@@ -222,12 +234,13 @@ never a series that could be written and later mistaken for a measurement.
 README.md                project presentation
 docs/results.md          full log of measurements
 docs/method.md           protocols, what is missing, safeguards
+docs/form_protocol.md    what was fixed before scoring the form
 docs/architecture.md     modules, data flow, getting started
 
 src/config.py            single configuration, cached
 src/ingestion/           access to the public dataset (cache-first, md5)
 src/layer_a_signal/      cleaning, features, timebase, performance
-src/layer_b_twin/        load model, Bayesian model,
+src/layer_b_twin/        load model, form read from every ride, Bayesian model,
                          hierarchical pooling of athletes
 src/layer_c_planner/     safety constraints, optimiser, LLM parsing,
                          per-athlete dose-response verdict
@@ -251,6 +264,7 @@ python -m src.cli evaluate      # five protocols, floors, provenance
 python -m src.cli cohort        # replication on the athlete cache
 python -m src.cli fetch-athletes --critere velo|course   # grow the cache
 python -m src.cli controles     # placebos on the headline (--cohorte for all athletes)
+python -m src.cli form          # form read from every ride (--cohorte: its worth, with placebos)
 python -m src.cli plan          # proposed week, and what it does not promise
 python -m src.cli validate-plan # what the plan's bounds are worth against data
 python -m src.cli responders    # who responds, tested out of sample

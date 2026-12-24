@@ -31,6 +31,7 @@ from .config import (
     load_config,
     load_params,
 )
+from .evaluation import form as form_eval
 from .evaluation.cohort import (
     CohortCriteria,
     detection_contrast,
@@ -90,6 +91,7 @@ from .ingestion.opendata import (
     evaluate_athlete as evaluate_screening,
 )
 from .layer_a_signal.envelope import EnvelopeSpec, rolling_envelope
+from .layer_b_twin.form import read_form, rides_from_sessions
 from .layer_c_planner.dose_response import assess_dose_response
 from .layer_c_planner.optimizer import StimulusTarget, optimize_week
 from .layer_c_planner.safety_valve import check_safety_constraints
@@ -274,6 +276,10 @@ DURATION_PAIRS_FILE = "evaluation_duration_pairs.parquet"
 COHORT_FILE = "cohort_replication.parquet"
 CONTROLS_FILE = "evaluation_controls.parquet"
 COHORT_CONTROLS_FILE = "cohort_controls.parquet"
+FORM_FILE = "form_rides.parquet"
+COHORT_FORM_FILE = "cohort_form.parquet"
+COHORT_FORM_SCORES_FILE = "cohort_form_scores.parquet"
+COHORT_FORM_ALERTS_FILE = "cohort_form_alerts.parquet"
 DEFAULT_ENVELOPE_WINDOW_DAYS = 42
 POOLING_FILE = "pooling_summary.parquet"
 POOLING_EFFECTS_FILE = "pooling_effects.parquet"
@@ -647,6 +653,15 @@ def build_parser() -> argparse.ArgumentParser:
     co.add_argument("--seed", type=int, default=0)
     co.set_defaults(func=cmd_controles)
 
+    fo = sub.add_parser("form", help="la forme lue a chaque sortie, et ce qu'elle vaut")
+    fo.add_argument("--cohorte", action="store_true",
+                    help="mesurer sur les athletes du cache (environ 10 min avec 20 placebos)")
+    fo.add_argument("--placebos", type=int, default=20,
+                    help="cohortes placebo, avec --cohorte")
+    fo.add_argument("--processus", type=int, default=2, help="athletes traites en parallele")
+    fo.add_argument("--sorties", type=int, default=5, help="dernieres sorties a afficher")
+    fo.set_defaults(func=cmd_form)
+
     fa = sub.add_parser("fetch-athletes",
                         help="telecharger des archives pour elargir la cohorte")
     fa.add_argument("--n", type=int, default=300,
@@ -748,6 +763,84 @@ def cmd_controles(args, cfg: Config) -> int:
         path = cfg.paths.processed / CONTROLS_FILE
     table.to_parquet(path, index=False)
     print(f"\nEcrit : {path}")
+    return 0
+
+
+def cmd_form(args, cfg: Config) -> int:
+    """
+    « A ce coeur et cette duree, que devait-il produire ? », a chaque sortie.
+
+    La lecture de l'athlete ne coute qu'une seconde ; la mesure sur la cohorte,
+    avec ses placebos, est a part parce qu'elle prend des minutes.
+    """
+    if args.cohorte:
+        return _form_cohort(args, cfg)
+
+    sessions = load_sessions(cfg)
+    reading = read_form(rides_from_sessions(sessions))
+    if reading is None:
+        need = load_params()["form"]["min_rides"]
+        print(f"Je ne peux pas encore lire la forme : il faut {need} sorties velo d'au "
+              "moins 20 min avec puissance et frequence cardiaque.", file=sys.stderr)
+        return 1
+
+    last = reading.rides.iloc[-1]
+    print(f"Forme au {last['time']:%d/%m/%Y} : {reading.watts:.0f} W attendus pour une heure "
+          f"a {reading.hr_ref:.0f} bpm [{last['form_low_w']:.0f} · {last['form_high_w']:.0f}]")
+    print(form_trend(reading))
+    print(f"\nLes {args.sorties} dernieres sorties\n")
+    print(f"{'date':<12}{'FC':>5}{'duree':>8}{'produit':>10}{'attendu':>10}   {'intervalle 90 %':<17}")
+    for ride in reading.rides.tail(args.sorties).itertuples():
+        outside = "" if ride.low_w <= ride.np_w <= ride.high_w else "   hors intervalle"
+        print(f"{ride.time:%d/%m/%Y}{ride.hr:>7.0f}{ride.seconds / 60:>5.0f} min"
+              f"{ride.np_w:>8.0f} W{ride.expected_w:>8.0f} W   "
+              f"{ride.low_w:.0f} a {ride.high_w:.0f} W{outside}")
+    print(f"\nUne sortie seule dit peu : elle s'ecarte couramment de {reading.noise_pct:.0f} %. "
+          "La chaleur, la\nderive cardiaque ou un capteur peuvent passer pour de la forme.")
+    path = cfg.paths.processed / FORM_FILE
+    reading.rides.to_parquet(path, index=False)
+    print(f"\nEcrit : {path}")
+    return 0
+
+
+def form_trend(reading) -> str:
+    """
+    La tendance sur quatre semaines. Une alerte n'est annoncee que dans un sens
+    que la cohorte a valide : voir `validated_alerts` dans params.yaml.
+    """
+    if reading.change_pct is None:
+        return ("Tendance : trop peu de sorties sur "
+                f"{reading.lookback_days} jours pour en parler.")
+    p = load_params()["form"]
+    drop = reading.p_drop
+    side, sure = ("baisse", drop) if drop >= 0.5 else ("hausse", 1 - drop)
+    line = f"Tendance sur {reading.lookback_days} jours : {reading.change_pct:+.1f} %"
+    if sure < p["alert_probability"]:
+        return f"{line}, {side} probable a {sure:.0%} — trop peu pour conclure."
+    if side in p["validated_alerts"]:
+        return f"{line}. {side.capitalize()} etablie ({sure:.0%} selon le modele)."
+    return (f"{line}. A surveiller, sans alerte : les annonces de {side} n'ont pas "
+            "encore ete assez testees.")
+
+
+def _form_cohort(args, cfg: Config) -> int:
+    res = form_eval.run(form_eval.cohort_rides(cfg.paths.cache / "opendata"),
+                        n_placebos=args.placebos, workers=args.processus)
+    if not res:
+        print("Aucun athlete du cache ne peut porter l'experience. "
+              "Lancer `cli fetch-athletes`.", file=sys.stderr)
+        return 1
+    print("Forme lue a chaque sortie, hors echantillon (protocole : docs/form_protocol.md)\n")
+    print(form_eval.summarise_pairs(res["pairs"]).round(4).to_string(index=False))
+    if args.placebos:
+        print("\n\nSi l'ordre des sorties est melange\n")
+        print(form_eval.summarise_placebos(res["pairs"]).round(3).to_string(index=False))
+    print("\n\nLes alertes sont-elles confirmees par les 28 jours suivants ?\n")
+    print(form_eval.summarise_alerts(res["alerts"]).round(3).to_string(index=False))
+    for key, name in (("pairs", COHORT_FORM_FILE), ("scores", COHORT_FORM_SCORES_FILE),
+                      ("alerts", COHORT_FORM_ALERTS_FILE)):
+        res[key].to_parquet(cfg.paths.processed / name, index=False)
+        print(f"{'Ecrit :' if key == 'pairs' else '       '} {cfg.paths.processed / name}")
     return 0
 
 

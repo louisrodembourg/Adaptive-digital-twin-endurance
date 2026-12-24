@@ -253,6 +253,14 @@ These rules are enforced by code and tests, not just documented. Details in
   or shifts the measured powers, keeps dates, ride counts and load, and replays
   the published protocol. Twenty-three detections against a median of 3 to 5
   under placebo; five "harmful" athletes against 5.
+- **Beating a noisy reference is not evidence.** The ride-by-ride form beats
+  "repeat the last ride" for 61 athletes out of 61, and so do shuffled rides.
+  `cli form --cohorte` replays every comparison on rides whose order is
+  destroyed; only those that exceed every placebo cohort are claimed.
+- **An alert ships only if it was tested in that direction.** The rule (30 cases,
+  confirmation above the base rate) was
+  [fixed in advance](form_protocol.md). Rises pass, drops do not for want of
+  cases, and `validated_alerts` in `config/params.yaml` records it.
 - **A plan says what it does not optimise.** The planner looks for the minimum
   load that delivers the stimulus, never the maximum tolerated: under an
   unknown dose-response, the cost of unnecessary load is real where its benefit

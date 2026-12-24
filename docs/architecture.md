@@ -42,6 +42,7 @@ flowchart TB
         LOAD["load_model.py<br/><i>CTL · ATL · freshness<br/>per-discipline curves</i>"]
         BAYES["bayesian_model.py<br/><i>PyMC · convolution</i>"]
         HIER["hierarchical.py<br/><i>pooling · 62 athletes</i>"]
+        FORM["form.py<br/><i>Kalman filter · every ride</i>"]
         LOAD --> BAYES --> HIER
     end
 
@@ -60,6 +61,7 @@ flowchart TB
         READY["readiness.py<br/><i>maturity ladder</i>"]
         COH --> RESP
         COH --> READY
+        EFORM["form.py<br/><i>form · placebos · alerts</i>"]
         REPORT --> SENS
         REPORT --> COH
     end
@@ -76,7 +78,7 @@ flowchart TB
         RULES -.->|"validates its bounds"| SAFE
     end
 
-    UI["app/main_dashboard.py<br/><i>Streamlit · 5 pages</i>"]
+    UI["app/main_dashboard.py<br/><i>Streamlit · 6 pages</i>"]
 
     OSF --> A --> P --> STORE
     STORE --> ENV --> E
@@ -90,7 +92,7 @@ flowchart TB
 
     classDef result fill:#16324f,stroke:#4c8bf5,stroke-width:2px,color:#fff
     classDef guard fill:#4a3620,stroke:#e0a355,stroke-width:2px,color:#fff
-    class REPORT,BAYES,FND,SENS,COH,HIER,RULES,RESP,READY result
+    class REPORT,BAYES,FND,SENS,COH,HIER,RULES,RESP,READY,FORM,EFORM result
     class PROV,TB guard
 ```
 
@@ -98,7 +100,7 @@ flowchart TB
 |---|---|
 | **A — Signal** | raw sessions → cleaned series on a real-seconds timebase → TRIMP, efficiency, grade-adjusted pace, performance observations |
 | **Pipeline** | orchestration and provenance: every session carries an explicit `DataSource` |
-| **B — Twin** | fitness-fatigue load curves per discipline, single-athlete Bayesian model, hierarchical pooling across athletes |
+| **B — Twin** | fitness-fatigue load curves per discipline, form read from every ride, single-athlete Bayesian model, hierarchical pooling across athletes |
 | **Evaluation** | declared baselines, time-ordered validation, paired block bootstrap, detectability floors, cohort replication, safety-rule validation, responder prediction, maturity ladder |
 | **C — Planner** | per-athlete dose-response verdict, safety bounds, constraints parsed from free text, CP-SAT optimiser looking for the minimum sufficient load |
 

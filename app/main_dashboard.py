@@ -34,6 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.cli import (
     ABLATION_FILE,
     COHORT_FILE,
+    COHORT_FORM_ALERTS_FILE,
+    COHORT_FORM_FILE,
     DURATION_PAIRS_FILE,
     DURATIONS_FILE,
     FLOORS_FILE,
@@ -42,9 +44,11 @@ from src.cli import (
     POOLING_FILE,
     RESPONDERS_CORR_FILE,
     RESULTS_FILE,
+    form_trend,
 )
 from src.config import PROCESSED_ENV, ConfigError, clear_config_cache, load_config
 from src.evaluation.cohort import detection_contrast
+from src.evaluation.form import summarise_alerts, summarise_placebos
 from src.evaluation.readiness import assess_readiness
 from src.evaluation.report import BIKE_SPORTS, BIKE_TARGET_COLUMN, evaluate
 from src.layer_a_signal.envelope import (
@@ -53,6 +57,7 @@ from src.layer_a_signal.envelope import (
     envelope_series,
     rolling_envelope,
 )
+from src.layer_b_twin.form import read_form, rides_from_sessions
 from src.layer_b_twin.load_model import acute_chronic_ratio, compute_load_curves
 from src.pipeline.orchestrator import (
     SESSIONS_FILE,
@@ -102,6 +107,12 @@ def load_store() -> dict[str, pd.DataFrame | dict | None]:
 
 
 @st.cache_data(ttl=300)
+def load_form(sessions: pd.DataFrame):
+    """Une seconde de calcul : assez peu pour ne pas figer d'artefact de plus."""
+    return read_form(rides_from_sessions(sessions))
+
+
+@st.cache_data(ttl=300)
 def load_measurements() -> dict[str, pd.DataFrame | None]:
     """
     Les artefacts de mesure, ou None quand ils n'ont pas ete produits.
@@ -121,6 +132,7 @@ def load_measurements() -> dict[str, pd.DataFrame | None]:
         "cohorte": COHORT_FILE, "pooling": POOLING_FILE,
         "regles": PLAN_RULES_FILE, "repondeurs": RESPONDERS_CORR_FILE,
         "effets": POOLING_EFFECTS_FILE,
+        "forme": COHORT_FORM_FILE, "alertes": COHORT_FORM_ALERTS_FILE,
         # Les deux experiences qui CONTESTENT l'ajustement publie. Elles
         # ecrivent a part pour ne pas l'ecraser, donc il faut les relire a
         # part : sans elles, l'onglet presenterait tau1 = 70,3 comme une
@@ -263,7 +275,7 @@ with st.sidebar:
     st.divider()
     page = st.radio(
         "Page",
-        ["Charge", "Performance", "Seances", "Diagnostics", "Mesures"],
+        ["Forme", "Charge", "Performance", "Seances", "Diagnostics", "Mesures"],
         label_visibility="collapsed",
     )
     st.divider()
@@ -292,9 +304,84 @@ def _layout(fig: go.Figure, ytitle: str = "", height: int = 380) -> go.Figure:
     return fig
 
 
+# ── page Forme ────────────────────────────────────────────────────────────
+
+if page == "Forme":
+    st.header("Forme, lue a chaque sortie")
+    st.caption(
+        "A cette frequence cardiaque et pour cette duree, quelle puissance "
+        "attendre de lui ? Chaque sortie corrige la reponse, pas seulement "
+        "les efforts maximaux."
+    )
+    reading = load_form(sessions)
+    if reading is None:
+        st.warning("Pas encore assez de sorties velo avec puissance et frequence cardiaque.")
+        st.stop()
+    rides, last = reading.rides, reading.rides.iloc[-1]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Forme", f"{reading.watts:.0f} W",
+              help=f"attendus pour une heure a {reading.hr_ref:.0f} bpm, sa FC mediane")
+    c2.metric("Certitude a 90 %", f"{last['form_low_w']:.0f} a {last['form_high_w']:.0f} W")
+    c3.metric("Sorties lues", f"{len(rides)}")
+    st.info(form_trend(reading))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=list(rides["time"]) + list(rides["time"][::-1]),
+        y=list(rides["form_high_w"]) + list(rides["form_low_w"][::-1]),
+        fill="toself", fillcolor="rgba(76,139,245,0.18)", line={"width": 0},
+        hoverinfo="skip", name="intervalle a 90 %"))
+    _line(fig, rides["time"], rides["form_w"], "forme", ACCENT, 2.5)
+    st.plotly_chart(_layout(fig, f"W pour 1 h a {reading.hr_ref:.0f} bpm"), width="stretch")
+
+    st.subheader("Chaque sortie, contre ce qui etait attendu")
+    st.caption(
+        "Ecart en pourcentage, juge avec les seules sorties precedentes. Une "
+        f"sortie s'ecarte couramment de {reading.noise_pct:.0f} % : c'est leur "
+        "suite qui compte, pas une seule."
+    )
+    outside = (rides["np_w"] < rides["low_w"]) | (rides["np_w"] > rides["high_w"])
+    fig = go.Figure(go.Scatter(
+        x=rides["time"], y=rides["gap_pct"], mode="markers", name="sortie",
+        customdata=rides[["np_w", "expected_w", "hr"]],
+        hovertemplate="%{customdata[0]:.0f} W produits, %{customdata[1]:.0f} W attendus "
+                      "a %{customdata[2]:.0f} bpm<extra></extra>",
+        marker={"size": 6, "color": [WARN if o else MUTED for o in outside]}))
+    fig.add_hline(y=0, line_color=ACCENT)
+    st.plotly_chart(_layout(fig, "ecart (%)", 320), width="stretch")
+    st.caption(
+        f"En orange, les {int(outside.sum())} sorties hors de l'intervalle a 90 % "
+        f"({outside.mean():.0%}). La chaleur, la derive cardiaque ou un capteur "
+        "peuvent passer pour de la forme."
+    )
+
+    st.subheader("Que vaut cette lecture ?")
+    measured = load_measurements()
+    pairs, decided = measured.get("forme"), measured.get("alertes")
+    if pairs is None or decided is None:
+        _missing("La mesure de la forme sur la cohorte", "python -m src.cli form --cohorte")
+    else:
+        vs = summarise_placebos(pairs).set_index("b").loc["static"]
+        kinds = summarise_alerts(decided).query("source == 'mesure'").set_index("alerte")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Athletes ou suivre la forme aide", f"{vs['gain>0']:.0f} / "
+                  f"{pairs['uuid'].nunique()}",
+                  help="hors echantillon, contre un niveau qui ne bouge jamais")
+        c2.metric("Meme test, sorties melangees", f"{vs['placebo_gain_max']:.0f} au plus",
+                  help="le meilleur des tirages placebo")
+        c3.metric("Hausses annoncees puis confirmees",
+                  f"{kinds.loc['hausse', 'confirmees']:.0%}",
+                  help=f"{kinds.loc['hausse', 'alertes']} annonces ; le hasard donnerait "
+                       f"{kinds.loc['hausse', 'taux_base']:.0%}")
+        st.caption(
+            f"Les baisses ne declenchent pas d'alerte : {kinds.loc['baisse', 'alertes']} "
+            "annonces seulement, quand le protocole en exigeait 30."
+        )
+
+
 # ── page Charge ───────────────────────────────────────────────────────────
 
-if page == "Charge":
+elif page == "Charge":
     st.header("Charge d'entrainement")
     st.caption(
         "Moyennes mobiles exponentielles du TRIMP quotidien. Toutes les "
