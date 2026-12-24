@@ -105,6 +105,19 @@ twin:
     target_accept: 0.9
     random_seed: 42
 
+# --- Layer B : forme lue a chaque sortie ----------------------
+# Bornes figees par docs/form_protocol.md AVANT tout score : les changer
+# oblige a rejouer `cli form --cohorte` et ses placebos.
+form:
+  min_duration_s: 1200            # sorties de 20 min et plus
+  hr_bpm: [90, 200]               # FC moyenne exploitable
+  power_w: [50, 600]              # puissance normalisee exploitable
+  min_rides: 30                   # en deca, rien n'est annonce
+  interval_z: 1.6448536269514722  # intervalle a 90 %
+  lookback_days: 28               # « par rapport a il y a quatre semaines »
+  min_rides_per_window: 3
+  alert_probability: 0.95
+
 # --- Layer C : planificateur ----------------------------------
 planner:
   max_weekly_progression_pct: 10

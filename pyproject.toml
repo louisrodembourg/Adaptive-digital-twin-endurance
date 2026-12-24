@@ -17,6 +17,7 @@ dependencies = [
     "pyarrow>=14",
     "pymc>=5.20,<6",
     "pytensor>=2.30",
+    "numba>=0.60",
     "arviz>=0.20",
     "ortools>=9.10",
     "garmin-fit-sdk>=21",
